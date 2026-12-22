@@ -1,0 +1,116 @@
+/* Casca do app: barra do topo, boas-vindas, folha de dados e avisos. Mesmo padrão do iOS dos outros apps da casa.
+   Todas as classes e variáveis daqui começam com "ap-", para nunca esbarrar no estilo da página montada. */
+:root {
+  color-scheme: light dark;
+  --esc: 1;
+  --ap-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Inter", system-ui, "Roboto", "Segoe UI", sans-serif;
+  --ap-tint: #0071e3; --ap-fundo: #f5f5f7; --ap-sup: #fff; --ap-tinta: #1d1d1f; --ap-tinta-2: #6e6e73;
+  --ap-linha: rgba(60, 60, 67, .24); --ap-cheio: rgba(118, 118, 128, .12);
+  --ap-material: rgba(245, 245, 247, .80); --ap-vidro: rgba(255, 255, 255, .66); --ap-vidro-borda: rgba(255, 255, 255, .7);
+  --ap-sombra: 0 8px 30px rgba(0, 0, 0, .10), 0 1px 2px rgba(0, 0, 0, .06);
+  --ap-perigo: #d70015; --ap-alerta: #b25000; --ap-selo: #d70015;
+  --ap-ease: cubic-bezier(.2, .8, .2, 1); --ap-dur: 280ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ap-tint: #2997ff; --ap-fundo: #000; --ap-sup: #1c1c1e; --ap-tinta: #f5f5f7; --ap-tinta-2: #a1a1a6;
+    --ap-linha: rgba(84, 84, 88, .65); --ap-cheio: rgba(118, 118, 128, .24);
+    --ap-material: rgba(20, 20, 20, .76); --ap-vidro: rgba(44, 44, 46, .62); --ap-vidro-borda: rgba(255, 255, 255, .10);
+    --ap-sombra: 0 8px 30px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(255, 255, 255, .06);
+    --ap-perigo: #ff6961; --ap-alerta: #ff9f0a; --ap-selo: #ff453a;
+  }
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ap-tint: #2997ff; --ap-fundo: #000; --ap-sup: #1c1c1e; --ap-tinta: #f5f5f7; --ap-tinta-2: #a1a1a6;
+  --ap-linha: rgba(84, 84, 88, .65); --ap-cheio: rgba(118, 118, 128, .24);
+  --ap-material: rgba(20, 20, 20, .76); --ap-vidro: rgba(44, 44, 46, .62); --ap-vidro-borda: rgba(255, 255, 255, .10);
+  --ap-sombra: 0 8px 30px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(255, 255, 255, .06);
+  --ap-perigo: #ff6961; --ap-alerta: #ff9f0a; --ap-selo: #ff453a;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: var(--ap-fundo); }
+body { margin: 0; background: var(--ap-fundo); color: var(--ap-tinta); font: 400 17px/1.47 var(--ap-font); overscroll-behavior-y: contain; }
+.ap-nav button, .ap-folha button, .ap-inicio button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.ap-nav :focus-visible, .ap-folha :focus-visible, .ap-inicio :focus-visible { outline: 2px solid var(--ap-tint); outline-offset: 2px; }
+.ap-folha:focus { outline: none; }
+
+/* ---------- Barra do topo ---------- */
+.ap-nav {
+  position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center;
+  min-height: 44px; padding: calc(env(safe-area-inset-top) + 4px) 8px 4px; font: 400 17px/22px var(--ap-font); color: var(--ap-tinta);
+  transition: background var(--ap-dur) var(--ap-ease), box-shadow var(--ap-dur) var(--ap-ease);
+}
+.ap-nav.rolou {
+  background: var(--ap-material); box-shadow: 0 .5px 0 var(--ap-linha);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+}
+.ap-esq, .ap-dir { display: flex; }
+.ap-dir { justify-self: end; }
+.ap-nav .ap-b { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; color: var(--ap-tint); }
+.ap-nav .ap-a { width: 36px; font: 600 15px/1 var(--ap-font); }
+.ap-nav .ap-a.maior { font-size: 21px; }
+.ap-b svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ap-b:active { background: var(--ap-cheio); }
+.ap-nav .ap-b:disabled { color: var(--ap-tinta-2); opacity: .45; cursor: default; background: none; }
+.ap-b.girando svg { animation: ap-girar 900ms linear infinite; }
+@keyframes ap-girar { to { transform: rotate(360deg); } }
+.ap-selo {
+  position: absolute; top: 3px; left: calc(50% + 3px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  background: var(--ap-selo); color: #fff; font: 600 11px/17px var(--ap-font); text-align: center;
+}
+.ap-selo[hidden], .ap-aviso[hidden] { display: none; }
+.ap-titulo { font: 600 16px/22px var(--ap-font); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity var(--ap-dur) var(--ap-ease); }
+.ap-nav.rolou .ap-titulo { opacity: 1; }
+
+/* ---------- Boas-vindas ---------- */
+.ap-inicio { text-align: center; padding: 16vh 24px 0; }
+.ap-marca { width: 76px; height: 76px; border-radius: 19px; margin: 0 auto 20px; display: grid; place-items: center; background: linear-gradient(135deg, #0a4fd6, #1fa4a0); }
+.ap-marca svg { width: 42px; height: 42px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ap-inicio h1 { font: 600 28px/34px var(--ap-font); letter-spacing: -.02em; margin: 0 0 8px; }
+.ap-inicio p { font: 400 16px/22px var(--ap-font); color: var(--ap-tinta-2); margin: 0 auto 24px; max-width: 34ch; }
+.ap-inicio .ap-primario, .ap-folha .ap-primario {
+  display: block; min-height: 50px; padding: 0 28px; border-radius: 999px; background: #0071e3; color: #fff; font: 600 17px/22px var(--ap-font); width: 100%; max-width: 340px; margin: 0 auto;
+}
+.ap-primario:active { opacity: .85; }
+.ap-inicio .ap-aviso { color: var(--ap-alerta); font-size: 14px; line-height: 19px; margin-top: 18px; }
+
+/* ---------- Folha ---------- */
+.ap-veu { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .35); opacity: 0; transition: opacity var(--ap-dur) var(--ap-ease); }
+.ap-veu.aberta { opacity: 1; }
+.ap-folha {
+  position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; max-width: 720px; max-height: 88vh; margin: 0 auto; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--ap-fundo); color: var(--ap-tinta); border-radius: 24px 24px 0 0; padding: 8px 16px calc(env(safe-area-inset-bottom) + 24px);
+  font: 400 17px/22px var(--ap-font); transform: translateY(100%); transition: transform var(--ap-dur) var(--ap-ease);
+}
+.ap-folha.aberta { transform: none; }
+.ap-pega { width: 36px; height: 5px; border-radius: 3px; background: var(--ap-linha); margin: 0 auto 10px; }
+.ap-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.ap-cab h2 { font: 600 20px/25px var(--ap-font); letter-spacing: -.01em; margin: 0; }
+.ap-folha .ap-x { position: relative; width: 30px; height: 30px; border-radius: 50%; background: var(--ap-cheio); display: grid; place-items: center; color: var(--ap-tinta-2); }
+.ap-x::after { content: ""; position: absolute; inset: -7px; }
+.ap-x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.ap-lista { background: var(--ap-sup); border-radius: 12px; overflow: hidden; margin: 0 0 20px; }
+.ap-folha .ap-cel { display: block; width: 100%; text-align: left; padding: 11px 16px; min-height: 44px; }
+.ap-cel + .ap-cel { border-top: .5px solid var(--ap-linha); }
+.ap-cel .t { font: 400 17px/22px var(--ap-font); }
+.ap-cel .d { font: 400 14px/19px var(--ap-font); color: var(--ap-tinta-2); margin-top: 1px; }
+.ap-cel .d.alerta { color: var(--ap-alerta); }
+.ap-cel .perigo { color: var(--ap-perigo); }
+.ap-cel.acao:active { background: var(--ap-cheio); }
+.ap-primario + .ap-lista { margin-top: 28px; }
+.ap-nota { font: 400 13px/18px var(--ap-font); color: var(--ap-tinta-2); margin: 0 4px; }
+.ap-nota a { color: var(--ap-tint); text-decoration: none; }
+
+/* ---------- Aviso rápido ---------- */
+.ap-toast {
+  position: fixed; z-index: 45; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 88px); transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+  width: max-content; max-width: calc(100% - 48px); padding: 9px 16px; border-radius: 20px; font: 500 14px/19px var(--ap-font); text-align: center; color: var(--ap-tinta);
+  background: var(--ap-vidro); border: .5px solid var(--ap-vidro-borda); box-shadow: var(--ap-sombra);
+  -webkit-backdrop-filter: blur(24px) saturate(190%); backdrop-filter: blur(24px) saturate(190%);
+  transition: opacity var(--ap-dur) var(--ap-ease), transform var(--ap-dur) var(--ap-ease);
+}
+.ap-toast.visivel { opacity: 1; transform: translate(-50%, 0); }
+.ap-toast.erro { color: var(--ap-alerta); }
+@media (prefers-reduced-motion: reduce) { .ap-nav, .ap-veu, .ap-folha, .ap-toast, .ap-titulo { transition: none; } .ap-b.girando svg { animation-duration: 2.4s; } }
