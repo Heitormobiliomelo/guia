@@ -3,7 +3,7 @@
   "short_name": "Guia",
   "description": "Leitor privado de um guia pessoal guardado no Google Drive do usuário.",
   "lang": "pt-BR",
-  "id": "./",
+  "id": "/guia/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

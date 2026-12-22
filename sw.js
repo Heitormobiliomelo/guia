@@ -2,7 +2,7 @@
 // Seus dados NUNCA passam por aqui: as chamadas ao Google vão direto para a rede, e a página e a base ficam no cofre
 // do aparelho (IndexedDB). A casca também fica no IndexedDB, e não no Cache Storage, porque esse é dividido por todos
 // os apps do mesmo endereço e outro app pode limpar o que não é dele.
-const VERSAO = "guia-1.0.0+e632da789c";
+const VERSAO = "guia-1.0.0+3d257c6857";
 const SHELL = [
   "./", "./index.html", "./config.js", "./manifest.webmanifest", "./privacidade.html",
   "./css/casca.css",
