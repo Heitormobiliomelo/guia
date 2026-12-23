@@ -41,8 +41,9 @@ export function aplicar(docs, op) {
  * ocupado()      há formulário mexido na tela: dado novo espera ele fechar
  * carimbo()      hora da última mudança que a página tem em mãos, enviada ou não
  * nome(c, i, d)  como a página chama o documento mexido, para o aviso dizer do que se trata
+ * primeira(fn)   quando fazer a primeira entrega de cada assinatura
  */
-export function criarBanco({ base, minhas, outras, visto, aoMudar, aoVer = () => { }, ocupado = () => false, carimbo = () => undefined, nome = () => undefined, espera = 800 }) {
+export function criarBanco({ base, minhas, outras, visto, aoMudar, aoVer = () => { }, ocupado = () => false, carimbo = () => undefined, nome = () => undefined, primeira = (fn) => setTimeout(fn, 0), espera = 800 }) {
   let B = base, M = minhas || [], O = outras || [];
   const ouvintes = {}, deDoc = {};
   // O que a tela conhece: a última foto entregue mais o que ela mesma gravou depois. É contra isso que se mede o que você
@@ -96,10 +97,10 @@ export function criarBanco({ base, minhas, outras, visto, aoMudar, aoVer = () =>
   const doc = (c, i) => ({
     onSnapshot(cb) {
       const p = `${c}/${i}`; (deDoc[p] ||= []).push(cb);
-      setTimeout(() => {
+      primeira(() => {
         // O app fechou antes de mandar a última marcação: primeiro o que a página conhecia, para ela mandar só o que mudou.
         if (semEnviar(p)) { cb(fotoDe(sabe[p])); setTimeout(() => entregarDocQuandoDer(p), espera); } else entregarDoc(p);
-      }, 0);
+      });
       return () => { deDoc[p] = deDoc[p].filter((f) => f !== cb); };
     },
     async update(d) {
@@ -134,17 +135,18 @@ export function criarBanco({ base, minhas, outras, visto, aoMudar, aoVer = () =>
     db: {
       doc: (p) => { const [c, i] = p.split("/"); return doc(c, i); },
       collection: (c) => ({
-        onSnapshot(cb) { (ouvintes[c] ||= []).push(cb); setTimeout(() => cb(foto(c)), 0); return () => { ouvintes[c] = ouvintes[c].filter((f) => f !== cb); }; },
+        onSnapshot(cb) { (ouvintes[c] ||= []).push(cb); primeira(() => cb(foto(c))); return () => { ouvintes[c] = ouvintes[c].filter((f) => f !== cb); }; },
         async add(o) { const i = "c" + novoId(); await registrar({ op: "add", c, i, d: copia(o) }); return { id: i }; },
         doc: (i) => doc(c, i),
       }),
     },
     /** Base nova do computador, alterações dos outros aparelhos e o que ainda falta deste: redesenha o que mudou. */
-    trocar({ base: b, outras: o }) {
+    trocar({ base: b, outras: o, minhas: m }) {
       const antes = {}, cs = new Set([...Object.keys(colecoes()), ...Object.keys(ouvintes), ...Object.keys(deDoc).map((p) => p.split("/")[0])]);
       cs.forEach((c) => { antes[c] = canon(visao(c)); });
       if (b) B = b;
       if (o) O = o;
+      if (m) M = m;   // a fila deste aparelho também muda por outra janela do app
       const feitas = new Set(B?.aplicadas || []);   // o computador já aplicou: a base nova traz o efeito delas
       M = M.filter((op) => !feitas.has(op.id)); O = O.filter((op) => !feitas.has(op.id));
       Object.keys(colecoes()).forEach((c) => cs.add(c));

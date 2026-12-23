@@ -4,30 +4,30 @@
   color-scheme: light dark;
   --esc: 1;
   --ap-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Inter", system-ui, "Roboto", "Segoe UI", sans-serif;
-  --ap-tint: #0071e3; --ap-fundo: #f5f5f7; --ap-sup: #fff; --ap-tinta: #1d1d1f; --ap-tinta-2: #6e6e73;
+  --ap-tint: #0066cc; --ap-ativa: #0060c0; --ap-fundo: #f5f5f7; --ap-sup: #fff; --ap-tinta: #1d1d1f; --ap-tinta-2: #6e6e73;
   --ap-linha: rgba(60, 60, 67, .24); --ap-cheio: rgba(118, 118, 128, .12);
   --ap-material: rgba(245, 245, 247, .80); --ap-vidro: rgba(255, 255, 255, .66); --ap-vidro-borda: rgba(255, 255, 255, .7);
   --ap-sombra: 0 8px 30px rgba(0, 0, 0, .10), 0 1px 2px rgba(0, 0, 0, .06);
-  --ap-perigo: #d70015; --ap-alerta: #b25000; --ap-selo: #d70015;
+  --ap-perigo: #d70015; --ap-alerta: #b25000; --ap-selo: #d70015; --ap-folha: #f5f5f7; --ap-folha-sup: #fff;
   --ap-ease: cubic-bezier(.2, .8, .2, 1); --ap-dur: 280ms;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --ap-tint: #2997ff; --ap-fundo: #000; --ap-sup: #1c1c1e; --ap-tinta: #f5f5f7; --ap-tinta-2: #a1a1a6;
+    --ap-tint: #2997ff; --ap-ativa: #5eb0ff; --ap-fundo: #000; --ap-sup: #1c1c1e; --ap-tinta: #f5f5f7; --ap-tinta-2: #a1a1a6;
     --ap-linha: rgba(84, 84, 88, .65); --ap-cheio: rgba(118, 118, 128, .24);
     --ap-material: rgba(20, 20, 20, .76); --ap-vidro: rgba(44, 44, 46, .62); --ap-vidro-borda: rgba(255, 255, 255, .10);
     --ap-sombra: 0 8px 30px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(255, 255, 255, .06);
-    --ap-perigo: #ff6961; --ap-alerta: #ff9f0a; --ap-selo: #ff453a;
+    --ap-perigo: #ff6961; --ap-alerta: #ff9f0a; --ap-selo: #ff453a; --ap-folha: #1c1c1e; --ap-folha-sup: #2c2c2e;
   }
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ap-tint: #2997ff; --ap-fundo: #000; --ap-sup: #1c1c1e; --ap-tinta: #f5f5f7; --ap-tinta-2: #a1a1a6;
+  --ap-tint: #2997ff; --ap-ativa: #5eb0ff; --ap-fundo: #000; --ap-sup: #1c1c1e; --ap-tinta: #f5f5f7; --ap-tinta-2: #a1a1a6;
   --ap-linha: rgba(84, 84, 88, .65); --ap-cheio: rgba(118, 118, 128, .24);
   --ap-material: rgba(20, 20, 20, .76); --ap-vidro: rgba(44, 44, 46, .62); --ap-vidro-borda: rgba(255, 255, 255, .10);
   --ap-sombra: 0 8px 30px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(255, 255, 255, .06);
-  --ap-perigo: #ff6961; --ap-alerta: #ff9f0a; --ap-selo: #ff453a;
+  --ap-perigo: #ff6961; --ap-alerta: #ff9f0a; --ap-selo: #ff453a; --ap-folha: #1c1c1e; --ap-folha-sup: #2c2c2e;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: var(--ap-fundo); }
@@ -60,9 +60,17 @@ body { margin: 0; background: var(--ap-fundo); color: var(--ap-tinta); font: 400
   position: absolute; top: 3px; left: calc(50% + 3px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
   background: var(--ap-selo); color: #fff; font: 600 11px/17px var(--ap-font); text-align: center;
 }
+.ap-selo.aviso { background: #b25000; }
 .ap-selo[hidden], .ap-aviso[hidden] { display: none; }
 .ap-titulo { font: 600 16px/22px var(--ap-font); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity var(--ap-dur) var(--ap-ease); }
 .ap-nav.rolou .ap-titulo { opacity: 1; }
+
+/* ---------- Abrindo: o desenho do que vem, só se demorar ---------- */
+.ap-abrindo { padding: 20px 16px; opacity: 0; animation: ap-surgir 180ms linear 200ms forwards; }
+.ap-abrindo i { display: block; border-radius: 18px; background: var(--ap-cheio); height: 132px; margin: 0 0 14px; }
+.ap-abrindo i:nth-child(1) { height: 36px; width: 62%; border-radius: 999px; margin-bottom: 26px; }
+.ap-abrindo i:nth-child(2) { height: 40px; width: 82%; border-radius: 12px; margin-bottom: 22px; }
+@keyframes ap-surgir { to { opacity: 1; } }
 
 /* ---------- Boas-vindas ---------- */
 .ap-inicio { text-align: center; padding: 16vh 24px 0; }
@@ -81,7 +89,7 @@ body { margin: 0; background: var(--ap-fundo); color: var(--ap-tinta); font: 400
 .ap-veu.aberta { opacity: 1; }
 .ap-folha {
   position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; max-width: 720px; max-height: 88vh; margin: 0 auto; overflow-y: auto; overscroll-behavior: contain;
-  background: var(--ap-fundo); color: var(--ap-tinta); border-radius: 24px 24px 0 0; padding: 8px 16px calc(env(safe-area-inset-bottom) + 24px);
+  background: var(--ap-folha); color: var(--ap-tinta); border-radius: 24px 24px 0 0; padding: 8px 16px calc(env(safe-area-inset-bottom) + 24px);
   font: 400 17px/22px var(--ap-font); transform: translateY(100%); transition: transform var(--ap-dur) var(--ap-ease);
 }
 .ap-folha.aberta { transform: none; }
@@ -91,7 +99,7 @@ body { margin: 0; background: var(--ap-fundo); color: var(--ap-tinta); font: 400
 .ap-folha .ap-x { position: relative; width: 30px; height: 30px; border-radius: 50%; background: var(--ap-cheio); display: grid; place-items: center; color: var(--ap-tinta-2); }
 .ap-x::after { content: ""; position: absolute; inset: -7px; }
 .ap-x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-.ap-lista { background: var(--ap-sup); border-radius: 12px; overflow: hidden; margin: 0 0 20px; }
+.ap-lista { background: var(--ap-folha-sup); border-radius: 12px; overflow: hidden; margin: 0 0 20px; }
 .ap-folha .ap-cel { display: block; width: 100%; text-align: left; padding: 11px 16px; min-height: 44px; }
 .ap-cel + .ap-cel { border-top: .5px solid var(--ap-linha); }
 .ap-cel .t { font: 400 17px/22px var(--ap-font); }

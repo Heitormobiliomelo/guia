@@ -3,6 +3,7 @@ const CFG = window.GUIA_CONFIG;
 let token = null, expira = 0, pedindo = null, ultimaFalha = null;
 
 export const SESSAO_VENCIDA = "Sessão do Google vencida. Toque em Atualizar.";
+const SEM_PERMISSAO = "Falta a permissão do Google Drive. Toque de novo e aceite o acesso.";
 export const temToken = () => !!token && Date.now() < expira - 60000;
 export const tentarDeNovo = () => { ultimaFalha = null; };   // toque em Atualizar = nova tentativa, mesmo logo após uma recusa
 
@@ -39,7 +40,7 @@ async function pedirToken() {
     const cliente = window.google.accounts.oauth2.initTokenClient({
       client_id: CFG.GOOGLE_CLIENT_ID, scope: CFG.SCOPES,
       callback: (r) => {
-        if (r.error) return falha(new Error(r.error_description || r.error));
+        if (r.error) return falha(new Error(r.error === "access_denied" ? SEM_PERMISSAO : r.error_description || r.error));
         token = r.access_token; expira = Date.now() + (r.expires_in || 3600) * 1000; ok(token);
       },
       error_callback: (e) => falha(new Error(/popup_failed/.test(e?.type || "") ? "O navegador bloqueou a janela do Google. Toque em Atualizar." : "Login cancelado.")),
@@ -52,14 +53,20 @@ async function pedirToken() {
  *  derrubaria junto outros apps do mesmo dono. O acesso em memória vale no máximo 1 hora. */
 export function esquecer() { token = null; expira = 0; }
 
+const quedaDaRede = (e) => new Error(e?.name === "TimeoutError" ? "A internet está lenta demais agora. Tente de novo." : "Sem internet agora.");
 async function drive(url, opts = {}) {
   const t = await obterToken();
   let r;
-  try { r = await fetch(url, { ...opts, cache: "no-store", headers: { Authorization: `Bearer ${t}`, ...(opts.headers || {}) } }); }
-  catch { throw new Error("Sem internet agora."); }
+  try { r = await fetch(url, { ...opts, cache: "no-store", signal: AbortSignal.timeout?.(60000), headers: { Authorization: `Bearer ${t}`, ...(opts.headers || {}) } }); }
+  catch (e) { throw quedaDaRede(e); }
   const erro = (msg) => Object.assign(new Error(msg), { status: r.status });
   if (r.status === 401) { token = null; throw Object.assign(erro(SESSAO_VENCIDA), { sessao: true }); }
-  if (r.status === 403) throw erro("Sem permissão no Drive. Saia e entre de novo para conceder o acesso.");
+  if (r.status === 403) {
+    const motivo = await r.json().then((j) => String(j?.error?.errors?.[0]?.reason || ""), () => "");
+    if (/storageQuota/i.test(motivo)) throw erro("O seu Google Drive está sem espaço.");
+    if (/rateLimit|dailyLimit/i.test(motivo)) throw erro("O Google pediu uma pausa. Tente de novo em um minuto.");
+    token = null; throw erro(SEM_PERMISSAO);   // sem o acesso guardado, o próximo toque abre a janela do Google de novo
+  }
   if (!r.ok) throw erro(`O Drive respondeu ${r.status}.`);
   return r;
 }
@@ -78,7 +85,15 @@ export async function listar() {
   } while (pagina);
   return out.filter((f) => f.ownedByMe !== false);
 }
-export const baixar = async (id) => (await drive(`${CFG.API}/drive/v3/files/${encodeURIComponent(id)}?alt=media`)).text();
+/** O arquivo ainda vale? Na lixeira ele some da lista, mas o Drive segue aceitando gravar nele pelo id. */
+export async function vale(id) {
+  try { return (await (await drive(`${CFG.API}/drive/v3/files/${encodeURIComponent(id)}?fields=id,trashed`)).json()).trashed !== true; }
+  catch (e) { if (e.status === 404) return false; throw e; }
+}
+export async function baixar(id) {
+  const r = await drive(`${CFG.API}/drive/v3/files/${encodeURIComponent(id)}?alt=media`);
+  try { return await r.text(); } catch (e) { throw quedaDaRede(e); }   // a rede caiu no meio do arquivo
+}
 
 /** Troca o conteúdo do arquivo (o Drive guarda a versão anterior) ou cria na pasta indicada. Devolve o id. */
 export async function gravarArquivo({ id, nome, pasta, texto }) {

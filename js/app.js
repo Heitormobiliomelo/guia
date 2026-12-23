@@ -1,6 +1,6 @@
 // Casca do app: entra com o Google, guarda a página e a base no aparelho, monta a página e leva ao Drive o que você
 // marca. O conteúdo do guia não está neste código: ele vem do Drive de quem entra.
-import { temToken, tentarDeNovo, esquecer, preparar, listar, baixar, gravarArquivo } from "./drive.js";
+import { temToken, tentarDeNovo, esquecer, preparar, listar, vale, baixar, gravarArquivo } from "./drive.js";
 import * as cofre from "./cofre.js";
 import { criarBanco } from "./banco.js";
 
@@ -50,6 +50,7 @@ function toast(txt, erro = false) {
 // ---------- Folha (detalhe), com o voltar do Android ----------
 let folhaAberta = null;
 function abrirFolha(titulo, html, aoAbrir) {
+  clearTimeout(toastT); $("#ap-toast").classList.remove("visivel");   // o aviso não cobre os botões da folha
   folhaAberta?.(true);
   const veu = document.createElement("div"); veu.className = "ap-veu";
   const f = document.createElement("section"); f.className = "ap-folha"; f.tabIndex = -1;
@@ -114,24 +115,54 @@ pintarTema();
 // ---------- Estado ----------
 let formMexido = null;   // formulário com algo digitado: nem dado novo nem versão nova passam por cima dele
 document.addEventListener("input", (ev) => { const f = ev.target.closest?.("form"); if (f) formMexido = f; }, true);
-let banco = null, base = null, meta = {}, montada = null, aparelho = null;
+let banco = null, base = null, baseMd5 = null, meta = {}, montada = null, aparelho = null;
 const enviadas = () => new Set((meta.enviadas || "").split(",").filter(Boolean));
 /** Conta gestos, não gravações: um toque que mexe em quatro documentos é uma marcação só. */
 const gestos = (ops) => ops.filter((op, i) => !i || new Date(op.t) - new Date(ops[i - 1].t) > 1500).length;
 const soAqui = () => { const e = enviadas(); return gestos((banco?.minhas() || []).filter((op) => !e.has(op.id))); };
+/** Na última busca, os dados do computador já tinham mais de 2 dias: a sincronização de lá parou. Conta em dias, ou 0. */
+const parado = () => { const h = base?.em && meta.busca ? (new Date(meta.busca) - new Date(base.em)) / 36e5 : 0; return h > 48 ? Math.floor(h / 24) : 0; };
 function pintarSelo() {
-  const n = soAqui(), s = $("#ap-selo");
-  s.hidden = !n; s.textContent = n;
-  $("#ap-dados").setAttribute("aria-label", n ? `Dados e conta: ${plural(n, "marcação só neste aparelho", "marcações só neste aparelho")}` : "Dados e conta");
+  const n = soAqui(), p = parado(), s = $("#ap-selo");
+  s.hidden = !n && !p; s.textContent = n || "!"; s.classList.toggle("aviso", !n && !!p);
+  $("#ap-dados").setAttribute("aria-label", n ? `Dados e conta: ${plural(n, "marcação só neste aparelho", "marcações só neste aparelho")}` : p ? `Dados e conta: o computador não manda dados há ${p} dias` : "Dados e conta");
 }
-const guardarMeta = () => cofre.gravar("meta", meta);
+/** Grava só os campos passados, por cima do que está no cofre: outra janela do app pode ter mudado os outros. */
+const mudarMeta = async (campos) => { meta = await cofre.mudar("meta", (v) => ({ ...(v || {}), ...campos })); };
+
+// O app instalado e uma aba do Chrome dividem o mesmo cofre. A fila de marcações é uma só: cada janela soma a sua à que está
+// guardada, nunca troca uma pela outra, e avisa as demais para relerem.
+const porHora = (x, y) => (x.t < y.t ? -1 : x.t > y.t ? 1 : 0);
+function juntar(...listas) {
+  const feitas = new Set(base?.aplicadas || []), m = new Map();
+  listas.flat().forEach((o) => { if (o?.id && o.c && o.i && o.t && !feitas.has(o.id)) m.set(o.id, o); });
+  return [...m.values()].sort(porHora);
+}
+const canal = "BroadcastChannel" in window ? new BroadcastChannel("guia-app") : null;
+const avisarJanelas = (oque) => { try { canal?.postMessage(oque); } catch { /* canal fechado */ } };
+let releT = null;
+const relerLogo = (ms) => { clearTimeout(releT); releT = setTimeout(() => reler().catch(() => { }), ms); };
+async function reler() {
+  if (!banco) return;
+  if (atualizando) return relerLogo(1500);
+  const [m, ops, outras] = await Promise.all(["meta", "ops", "outras"].map(cofre.ler));
+  if (m) meta = m;
+  if (meta.base && meta.base !== baseMd5) { const b = await cofre.ler("base"); if (b) { base = b.json; baseMd5 = b.md5; } }
+  banco.trocar({ base, outras: outras || [], minhas: juntar(ops || [], banco.minhas()) }); pintarSelo();
+  if (montada && meta.pagina && meta.pagina !== montada) recarregarQuandoDer("Guia novo: abrindo a versão atual");
+}
+if (canal) canal.onmessage = (ev) => { if (ev.data === "saiu") location.replace(location.pathname); else relerLogo(120); };
+/** A primeira entrega de dados espera a página aparecer: o desenho completo leva segundos num celular comum, e até lá a tela ficaria em branco. */
+let pintou = null;
+const depoisDePintar = (fn) => { (pintou ||= new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 500); })).then(fn); };
 
 function criar(minhas, outras, visto) {
   banco = criarBanco({
     base, minhas, outras, visto,
-    aoMudar: async (ops) => { await cofre.gravar("ops", ops); pintarSelo(); setTimeout(enviarLogo, 0); },
+    aoMudar: async (ops) => { await cofre.mudar("ops", (v) => juntar(v || [], ops)); avisarJanelas("mudou"); pintarSelo(); setTimeout(enviarLogo, 0); },
     aoVer: (v) => cofre.gravar("visto", v).catch(() => { }),
     ocupado: () => !!formMexido?.isConnected,
+    primeira: depoisDePintar,
     carimbo: () => window.GUIA_PAGINA?.carimbo?.(),
     nome: (c, i, d) => { try { return window.GUIA_PAGINA?.nome?.(c, i, d) || undefined; } catch { return undefined; } },
   });
@@ -146,6 +177,7 @@ async function montar(pagina) {
   doc.querySelectorAll("style").forEach((s) => { const n = document.createElement("style"); n.textContent = s.textContent; document.head.append(n); });
   const scripts = [...doc.querySelectorAll("script")].map((s) => s.textContent);
   doc.querySelectorAll("script, link, meta, title, style").forEach((x) => x.remove());
+  $("#ap-abrindo")?.remove();
   $("#ap-toast").before(...[...doc.body.childNodes].map((n) => document.adoptNode(n)));
   document.body.classList.add("ap-montada");
   for (const texto of scripts) {
@@ -157,7 +189,7 @@ async function montar(pagina) {
   }
 }
 function boasVindas(erro) {
-  document.body.classList.remove("ap-montada");
+  document.body.classList.remove("ap-montada"); $("#ap-abrindo")?.remove();
   let v = $("#ap-inicio");
   if (!v) { v = document.createElement("section"); v.id = "ap-inicio"; v.className = "ap-inicio"; $("#ap-toast").before(v); }
   v.innerHTML = `<div class="ap-marca">${ICONE.marca}</div><h1>Seu guia, no bolso</h1>
@@ -170,20 +202,28 @@ function boasVindas(erro) {
 // ---------- Drive: buscar e enviar ----------
 const nomeCelular = () => `${A.celular}${aparelho}.json`;
 let fila = Promise.resolve();
+/** Uma janela do app por vez: a outra espera, em vez de gravar por cima. */
+const sozinha = (fn) => (navigator.locks ? navigator.locks.request("guia-enviar", fn) : fn());
 /** Leva ao Drive o que foi marcado aqui e ainda não entrou na base. Uma gravação por vez, sempre com a lista inteira. */
 function enviar(lista) {
-  return (fila = fila.catch(() => { }).then(async () => {
+  return (fila = fila.catch(() => { }).then(() => sozinha(async () => {
     if (!banco) return false;
-    const ops = banco.minhas(), ids = ops.map((o) => o.id).join(",");
-    if (ids === (meta.enviadas || "")) return false;
+    meta = (await cofre.ler("meta")) || meta;
+    const ops = juntar((await cofre.ler("ops")) || [], banco.minhas()), ids = ops.map((o) => o.id).join(",");
+    let id = meta.arquivo || null, sumiu = false;
+    if (lista) {
+      const meu = lista.find((f) => f.name === nomeCelular());
+      if (meu) id = meu.id;
+      else if (id && !(await vale(id))) { id = null; sumiu = ops.length > 0; }   // foi para a lixeira: o computador não vê o que se grava lá
+    }
+    if (ids === (meta.enviadas || "") && !sumiu) return false;
     const texto = JSON.stringify({ schema: 1, aparelho, em: new Date().toISOString(), ops });
-    let id = lista?.find((f) => f.name === nomeCelular())?.id || meta.arquivo || null;
     try { id = await gravarArquivo({ id, nome: nomeCelular(), pasta: meta.pasta, texto }); }
     catch (e) { if (id && e.status === 404) id = await gravarArquivo({ nome: nomeCelular(), pasta: meta.pasta, texto }); else throw e; }
-    meta.arquivo = id; meta.enviadas = ids; meta.enviado = new Date().toISOString();
-    await guardarMeta(); pintarSelo();
+    await mudarMeta({ arquivo: id, enviadas: ids, enviado: new Date().toISOString() });
+    pintarSelo(); avisarJanelas("mudou");
     return true;
-  }));
+  })));
 }
 let envioT = null, recusouEm = 0;
 /** Logo depois de uma marcação: com acesso, vai sozinha; sem acesso, pede no mesmo toque (a janela do Google fecha sozinha). */
@@ -210,31 +250,33 @@ async function atualizar({ quieto = false } = {}) {
       await cofre.gravar("pagina", { md5: fp.md5Checksum, texto: tp });
     }
     if (tb !== null) {
-      const j = JSON.parse(tb);
+      let j; try { j = JSON.parse(tb); } catch { throw new Error("A base do guia chegou incompleta. Tente de novo."); }
       if (j.schema !== 1 || !j.colecoes) throw new Error("A base do guia está num formato que esta versão do app não lê.");
-      base = j;
       await cofre.gravar("base", { md5: fb.md5Checksum, json: j });
-    }
+      base = j; baseMd5 = fb.md5Checksum;
+    } else if (baseMd5 !== bas.md5) { base = bas.json; baseMd5 = bas.md5; }   // outra janela do app já tinha baixado
     // Marcações feitas nos seus outros aparelhos (celular e tablet, por exemplo) e ainda não aplicadas no computador.
     const outras = (await Promise.all(lista.filter((f) => f.name.startsWith(A.celular) && f.name.endsWith(".json") && f.name !== nomeCelular())
       .map(async (f) => { try { return JSON.parse(await baixar(f.id)).ops || []; } catch { return []; } }))).flat();
     await cofre.gravar("outras", outras);
-    if (fb.parents?.[0]) meta.pasta = fb.parents[0];
-    meta.busca = new Date().toISOString();
-    if (!banco) criar((await cofre.ler("ops")) || [], outras, await cofre.ler("visto"));
-    const antes = new Set(banco.minhas().map((o) => o.id));
-    banco.trocar({ base, outras }); await cofre.gravar("ops", banco.minhas());
+    const guardadas = (await cofre.ler("ops")) || [];
+    if (!banco) criar(guardadas, outras, await cofre.ler("visto"));
+    const antes = new Set([...guardadas, ...banco.minhas()].map((o) => o.id));
+    banco.trocar({ base, outras, minhas: juntar(guardadas, banco.minhas()) }); await cofre.mudar("ops", (v) => juntar(v || [], banco.minhas()));
     const naoEntrou = (base.recusadas || []).filter((r) => antes.has(r.id)).map((r) => ({ nome: r.nome, motivo: r.motivo }));
-    if (naoEntrou.length) meta.recusadas = [...naoEntrou, ...(meta.recusadas || [])].slice(0, 5);
+    await mudarMeta({
+      pagina: fp.md5Checksum, base: baseMd5, busca: new Date().toISOString(), ...(fb.parents?.[0] ? { pasta: fb.parents[0] } : {}),
+      ...(naoEntrou.length ? { recusadas: [...naoEntrou, ...(meta.recusadas || [])].slice(0, 5) } : {}),
+    });
     await enviar(lista);
-    await guardarMeta(); pintarSelo();
+    pintarSelo(); avisarJanelas("mudou");
     if (!montada) {
       $("#ap-inicio")?.remove();
       await montar(await cofre.ler("pagina"));
       navigator.storage?.persist?.().catch(() => { });
-    } else if (tp !== null) { recarregarQuandoDer("Guia novo: abrindo a versão atual"); }
+    } else if (montada !== fp.md5Checksum) { recarregarQuandoDer("Guia novo: abrindo a versão atual"); }
     if (naoEntrou.length) toast(`${plural(naoEntrou.length, "marcação não entrou", "marcações não entraram")} no guia. Veja em Dados e conta.`, true);
-    else if (!quieto && tp === null) toast(tb === null ? "Já está em dia" : "Atualizado");
+    else if (!quieto && montada === fp.md5Checksum) toast(tb === null ? "Já está em dia" : "Atualizado");
   } catch (e) {
     if (!montada) boasVindas(e.message);
     else if (!quieto || !e.sessao) toast(e.message, true);
@@ -245,10 +287,10 @@ function recarregarQuandoDer(aviso) {
   const ocupado = () => folhaAberta || formMexido?.isConnected || document.activeElement?.matches?.("input, select, textarea");
   if (aviso) toast(ocupado() ? "Guia novo: abre quando você terminar aqui" : aviso);
   const tentar = async () => {
-    if (ocupado()) return setTimeout(tentar, 1500);
+    if (ocupado() || atualizando) return setTimeout(tentar, 1500);
     // O acesso ao Google acaba na recarga: o que você acabou de marcar vai antes.
     if (soAqui() && temToken() && navigator.onLine) await Promise.race([enviar().catch(() => { }), new Promise((r) => setTimeout(r, 4000))]);
-    if (ocupado()) return setTimeout(tentar, 1500);
+    if (ocupado() || atualizando) return setTimeout(tentar, 1500);
     location.reload();
   };
   setTimeout(tentar, aviso ? 900 : 0);
@@ -257,16 +299,19 @@ function recarregarQuandoDer(aviso) {
 // Dado velho, ou marcação que ainda não saiu daqui, sincroniza sozinho: ao voltar para o app, se o acesso ainda vale, ou
 // no primeiro toque (o Google só abre a janela de acesso com um toque seu; com a permissão já dada, ela fecha sozinha).
 const velho = () => !meta.busca || Date.now() - new Date(meta.busca).getTime() > CFG.HORAS_VELHO * 36e5 || soAqui() > 0;
+// Abrir link, copiar, enviar e digitar precisam do toque inteiro: a janela do Google tomaria a vez deles. Ela espera o próximo toque.
+const PRECISA_DO_TOQUE = "a[href], [data-copy], [data-ap-env], input, select, textarea, label, form, .ap-nav, .ap-folha, .ap-veu, #ap-desfaz";
 let tentouEm = 0;
 document.addEventListener("click", (ev) => {
-  if (!montada || !velho() || !navigator.onLine || Date.now() - tentouEm < 6e5 || ev.target.closest?.("#ap-atualizar")) return;
+  if (!montada || !velho() || !navigator.onLine || Date.now() - tentouEm < 6e5 || ev.target.closest?.(PRECISA_DO_TOQUE)) return;
   tentouEm = Date.now(); atualizar({ quieto: true });
 }, { capture: true });
 const nasceu = new Date().toDateString();
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") { if (soAqui() && temToken() && navigator.onLine) enviar().catch(() => { }); return; }   // saindo do app: o que falta vai agora
   if (new Date().toDateString() !== nasceu) return recarregarQuandoDer();   // o dia virou: prazos e datas recalculam
   navigator.serviceWorker?.getRegistration?.().then((r) => r?.update()).catch(() => { });
+  reler().catch(() => { });
   if (montada && temToken() && velho()) atualizar({ quieto: true });
 });
 $("#ap-atualizar").addEventListener("click", () => atualizar());
@@ -275,11 +320,12 @@ $("#ap-atualizar").addEventListener("click", () => atualizar());
 $("#ap-dados").addEventListener("click", () => {
   const n = soAqui(), e = enviadas(), espera = gestos((banco?.minhas() || []).filter((op) => e.has(op.id)));
   const cel = (t, d, alerta) => `<div class="ap-cel"><div class="t">${t}</div><div class="d${alerta ? " alerta" : ""}">${d}</div></div>`;
+  const p = parado();
   const minhas = !banco ? "" : cel("O que você marcou", n ? `${plural(n, "marcação só neste aparelho", "marcações só neste aparelho")}. Toque em Atualizar para mandar ao Drive.`
     : espera ? `${plural(espera, "marcação no Drive", "marcações no Drive")}, à espera de o computador aplicar no guia.` : meta.recusadas?.length ? "As outras marcações já estão no guia." : "Tudo o que você marcou já está no guia.", !!n);
   abrirFolha("Dados e conta", `
     ${banco ? `<div class="ap-lista">
-      ${cel("Guia", `${base.guia ? `${esc(base.guia)}, com ` : ""}dados do computador de ${quando(base.em)}`)}
+      ${cel("Guia", `${base.guia ? `${esc(base.guia)}, com ` : ""}dados do computador de ${quando(base.em)}${p ? `. Parado há ${p} dias: ligue o computador para a sincronização do dia rodar.` : ""}`, !!p)}
       ${minhas}
       ${cel("Última busca no Drive", quando(meta.busca))}
       ${(meta.recusadas || []).map((r) => cel(`Não entrou no guia: ${esc(r.nome)}`, `Porque ${esc(r.motivo)}.`, true)).join("")}
@@ -288,11 +334,11 @@ $("#ap-dados").addEventListener("click", () => {
     <p class="ap-nota">O app lê e grava só os próprios arquivos no seu Google Drive. O acesso ao Google fica na memória e acaba ao fechar. <a href="privacidade.html">Privacidade</a>. Versão ${esc(CFG.VERSAO)}.</p>`,
   (f) => {
     $("#ap-agora", f)?.addEventListener("click", () => { folhaAberta?.(); atualizar(); });
-    if (meta.recusadas?.length) { delete meta.recusadas; guardarMeta(); }   // mostrado uma vez
+    if (meta.recusadas?.length) mudarMeta({ recusadas: [] });   // mostrado uma vez
     $("#ap-sair", f)?.addEventListener("click", async () => {
       const k = soAqui();
       if (!confirm(k ? `${plural(k, "marcação ainda não foi", "marcações ainda não foram")} para o Drive e se perde${k === 1 ? "" : "m"} se você sair agora. Sair e apagar mesmo assim?` : "Sair e apagar o guia guardado neste aparelho?")) return;
-      esquecer(); await cofre.limpar();
+      esquecer(); await cofre.limpar(); avisarJanelas("saiu");
       try { Object.keys(localStorage).filter((x) => x.startsWith("guia")).forEach((x) => localStorage.removeItem(x)); } catch { /* modo privado */ }
       location.replace(location.pathname);
     });
@@ -342,12 +388,12 @@ async function receberCompartilhado() {
     if (!aparelho) { aparelho = [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, "0")).join(""); await cofre.gravar("aparelho", aparelho); }
     const [pagina, b, minhas, outras, m, visto] = await Promise.all(["pagina", "base", "ops", "outras", "meta", "visto"].map(cofre.ler));
     meta = m || {};
-    if (pagina && b) { base = b.json; criar(minhas || [], outras || [], visto); pintarSelo(); await montar(pagina); }
+    if (pagina && b) { base = b.json; baseMd5 = b.md5; criar(minhas || [], outras || [], visto); pintarSelo(); await montar(pagina); }
     else boasVindas();
   } catch (e) { boasVindas(e?.message || "Não consegui abrir os dados deste aparelho."); }
   receberCompartilhado();
   if (navigator.onLine) setTimeout(preparar, montada ? 1200 : 0);
-  addEventListener("online", preparar);
+  addEventListener("online", () => { preparar(); if (soAqui() && temToken()) enviarLogo(); });
 })();
 
 if ("serviceWorker" in navigator && !CFG.SEM_SW) {

@@ -33,5 +33,11 @@ async function usar(modo, fn) {
 
 export const ler = (k) => usar("readonly", (s) => s.get(k));
 export const gravar = (k, v) => usar("readwrite", (s) => { s.put(v, k); });
+/** Lê, muda e grava numa transação só: duas janelas do app gravando ao mesmo tempo não apagam uma a outra. */
+export async function mudar(k, fn) {
+  let novo;
+  await usar("readwrite", (s) => { const g = s.get(k); g.onsuccess = () => { novo = fn(g.result); s.put(novo, k); }; });
+  return novo;
+}
 export const apagar = (k) => usar("readwrite", (s) => { s.delete(k); });
 export const limpar = () => usar("readwrite", (s) => { s.clear(); });

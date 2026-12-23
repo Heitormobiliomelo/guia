@@ -2,7 +2,7 @@
 // Seus dados NUNCA passam por aqui: as chamadas ao Google vão direto para a rede, e a página e a base ficam no cofre
 // do aparelho (IndexedDB). A casca também fica no IndexedDB, e não no Cache Storage, porque esse é dividido por todos
 // os apps do mesmo endereço e outro app pode limpar o que não é dele.
-const VERSAO = "guia-1.0.0+3d257c6857";
+const VERSAO = "guia-1.1.0+6ba10dace8";
 const SHELL = [
   "./", "./index.html", "./config.js", "./manifest.webmanifest", "./privacidade.html",
   "./css/casca.css",
@@ -34,9 +34,10 @@ const guardar = async (u, r) => { const corpo = await r.arrayBuffer(); await usa
 const resposta = (x) => new Response(x.corpo, { status: 200, headers: { "content-type": x.tipo } });
 
 self.addEventListener("install", (e) => {
-  // cache: "reload" ignora o cache HTTP do navegador: a versão nova nunca nasce com arquivo da anterior.
+  // cache: "reload" ignora o cache do navegador, e a versão no endereço ignora o do servidor: a versão nova nunca nasce com
+  // arquivo da anterior.
   e.waitUntil(Promise.all(SHELL.map(async (u) => {
-    const r = await fetch(new Request(u, { cache: "reload" }));
+    const r = await fetch(new Request(`${u}?v=${encodeURIComponent(VERSAO)}`, { cache: "reload" }));
     if (!r.ok) throw new Error(`${u}: ${r.status}`);
     await guardar(u, r);
   })).then(() => self.skipWaiting()));
